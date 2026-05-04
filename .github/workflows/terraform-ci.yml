@@ -1,0 +1,76 @@
+name: Terraform CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    name: Format Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.6.0"
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive
+
+  validate-root:
+    name: Validate Root
+    runs-on: ubuntu-latest
+    needs: format
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.6.0"
+      - name: Terraform Init
+        run: terraform init -backend=false
+      - name: Terraform Validate
+        run: terraform validate
+
+  validate-modules:
+    name: Validate Modules
+    runs-on: ubuntu-latest
+    needs: format
+    strategy:
+      matrix:
+        module:
+          - kms
+          - vpc
+          - security_groups
+          - iam
+          - s3_secure
+          - ec2_asg
+          - logging_monitoring
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.6.0"
+      - name: Terraform Init
+        run: terraform init -backend=false
+        working-directory: modules/${{ matrix.module }}
+      - name: Terraform Validate
+        run: terraform validate
+        working-directory: modules/${{ matrix.module }}
+
+  lint:
+    name: TFLint
+    runs-on: ubuntu-latest
+    needs: format
+    steps:
+      - uses: actions/checkout@v4
+      - uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: latest
+      - name: Init TFLint
+        run: tflint --init
+      - name: Run TFLint
+        run: tflint --recursive --force
